@@ -155,7 +155,7 @@ for k = 1:height(N)
 
     elseif cat=="Line" && par=="C_line"
 
-        B = P.Lines(id).C_line/2;
+        B = (P.Lines(id).C_line/2) * AC1.baseMVA;
 
         AC1.bus(bus,6) = ...
             AC1.bus(bus,6) + B;
