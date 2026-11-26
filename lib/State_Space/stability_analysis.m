@@ -28,7 +28,7 @@ stateNames = ss_system.StateName(:);
 % =============================================================
 A = ss_system.A;
 
-[V,D] = eig(A);
+[V,D,W] = eig(A);
 lambda = diag(D);
 
 % Consistent sorting of modes
@@ -36,18 +36,15 @@ lambda = diag(D);
 
 lambda = lambda(idx_modes);
 V = V(:,idx_modes);
+W = W(:,idx_modes);
 
 %% ============================================================
 % 3. LEFT EIGENVECTORS + BIORTHOGONALIZATION
 % =============================================================
-[W,~] = eig(A.');
-
-W = conj(W);
-W = W(:,idx_modes);
-
 % Enforce W'*V = I
-M = W.'*V;
-W = W/M;
+M = W'*V;
+
+W = W / M';
 
 %% ============================================================
 % 4. MODAL QUANTITIES
@@ -65,7 +62,9 @@ freq_Hz = abs(imag(lambda))/(2*pi);
 %% ============================================================
 % 5. PARTICIPATION FACTOR MATRIX
 % =============================================================
-PF = abs(W.*V);
+PF_complex = conj(W).*V;
+
+PF = abs(PF_complex);
 
 % Normalize each mode to 100%
 PF_percent = zeros(size(PF));
@@ -79,6 +78,69 @@ for k = 1:length(lambda)
     end
 
 end
+
+
+%% ============================================================
+% 5B. NUMERICAL VALIDATION OF MODAL ANALYSIS
+% =============================================================
+
+n = length(lambda);
+Lambda = diag(lambda);
+tol = 1e-8;
+
+% 1. Right eigenvector residual
+err_right = norm(A*V - V*Lambda,'fro') / ...
+    max(norm(A,'fro')*norm(V,'fro'),eps);
+
+% 2. Left eigenvector residual
+err_left = norm(W'*A - Lambda*W','fro') / ...
+    max(norm(A,'fro')*norm(W,'fro'),eps);
+
+% 3. Biorthogonality: W'*V = I
+err_bio = norm(W'*V - eye(n),'fro') / sqrt(n);
+
+% 4. Participation factor sum: sum(PF_complex) = 1
+PF_sum = sum(PF_complex,1);
+err_PF_sum = max(abs(PF_sum - 1));
+
+% 5. Eigenvector matrix conditioning
+condV = cond(V);
+
+% Display results
+fprintf('\n');
+fprintf('====================================================\n');
+fprintf(' NUMERICAL VALIDATION\n');
+fprintf('====================================================\n');
+
+fprintf('Right eigenvector residual : %.3e %s\n', ...
+    err_right, check_status(err_right,tol));
+
+fprintf('Left eigenvector residual  : %.3e %s\n', ...
+    err_left, check_status(err_left,tol));
+
+fprintf('Biorthogonality error      : %.3e %s\n', ...
+    err_bio, check_status(err_bio,tol));
+
+fprintf('PF sum error               : %.3e %s\n', ...
+    err_PF_sum, check_status(err_PF_sum,tol));
+
+fprintf('Condition number of V      : %.3e\n',condV);
+
+if condV > 1e10
+    fprintf('WARNING: Eigenvector matrix is ill-conditioned!\n');
+end
+
+fprintf('====================================================\n');
+
+% Local helper function
+    function status = check_status(err,tol)
+        if err < tol
+            status = '[PASS]';
+        else
+            status = '[FAIL]';
+        end
+    end
+
 
 %% ============================================================
 % 6. CRITICAL MODE
