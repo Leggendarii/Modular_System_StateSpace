@@ -22,7 +22,7 @@ tic
 %Static parameters
 parameters = loadParameters('parameters.csv');
 netlist = loadNetlist('netlist.csv');
-
+startup
 OP = PF_results(powerflow(parameters,netlist), parameters, netlist);
 
 % Assignation
@@ -96,4 +96,4 @@ SYS = connect( ...
 toc
 
 %% Stability analysys
-stability_analysis(SYS)
+stability_analysis(SYS);

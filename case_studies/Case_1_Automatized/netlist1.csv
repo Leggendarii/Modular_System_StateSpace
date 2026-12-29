@@ -1,0 +1,14 @@
+﻿Category,ID,Parameter,From,To
+Converter,1,PV,0,2
+Converter,1,R_vsc2,2,4
+Converter,1,L_vsc2,2,4
+Converter,2,PV,0,3
+Converter,2,R_vsc2,3,5
+Converter,2,L_vsc2,3,5
+Grid,1,R_grid,5,1
+Grid,1,L_grid,5,1
+Grid,1,Slack,0,1
+Line,1,C_line,0,5
+Line,1,C_line,0,4
+Line,1,R_line,5,4
+Line,1,L_line,5,4
