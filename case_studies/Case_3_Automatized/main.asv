@@ -1,13 +1,18 @@
 %% CASE STUDY 1: OWPP + Onshore STATCOM
 
 % Converter(1) : Aggregated OWPP converter (PV operation)
+% Converter(3) : Aggregated OWPP converter (PV operation)
 % Line(1)      : Equivalent transmission line
+% Line(2)      : Equivalent transmission line
+% RL(1)        : RL to connect elements terminating with shunt capacitors
 % Grid(1)      : External AC grid equivalent
 % Converter(2) : STATCOM connected at the onshore PCC
 %
 % Topology:
 %
 % OWPP Converter3 ---- Line ---- 
+%                               |
+%                              RL
 %                               |
 % OWPP Converter1 ---- Line ---- PCC ---- Grid
 %                               |
@@ -18,10 +23,10 @@
 close all
 clear all
 clc
-plots = 0; % 1 if plots are wanted
+plots = false;          % 1 if plots are wanted
+f_analysis_max = 1e3;   % max range of frequency of study
 tic
 %% Loading Parameters and OP in struct from datasheet and powerflows
-
 factors = [1 0.9 0.8 0.7 0.6 ];
 convID = "3";
 
@@ -44,14 +49,8 @@ for i = 1:nCases
     %Static parameters
     parameters = loadParameters('netlist_parameters_changed.csv');
     netlist = loadNetlist('netlist1.csv');
-    elements = unique( ...
-        netlist(:,{'Category','ID'}), ...
-        'rows', ...
-        'stable');
-
-    [G, components] = netlist_to_diagram( ...
-        'netlist1.csv', ...
-        'netlist_diagram.svg');
+    elements = unique(netlist(:,{'Category','ID'}),'rows','stable');
+    [G, components] = netlist_to_diagram('netlist1.csv','netlist_diagram.svg');
 
     startup
     OP = PF_results(powerflow(parameters,netlist), parameters, netlist);
@@ -60,7 +59,7 @@ for i = 1:nCases
     SYS1 = connect_elements_from_netlist('netlist1.csv');
     
     %% Stab analysis
-    [lambdaAll{i}, lambdaCrit(i)]  = stability_analysis(SYS1, plots);
+    [lambdaAll{i}, lambdaCrit(i)]  = stability_analysis(SYS1, plots, f_analysis_max );
 end
-%%
+%% Plot evolution of poles in complex plane
 plot_pole_evolution(lambdaAll, factors, 'Current scale', 1e3, lambdaCrit);

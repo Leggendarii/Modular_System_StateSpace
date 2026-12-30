@@ -45,6 +45,20 @@ else
     L = [];
 end
 
+minReal = min(real(lambdaCrit));
+maxReal = max(real(lambdaCrit));
+minImag = min(imag(lambdaCrit));
+maxImag = max(imag(lambdaCrit));
+
+if maxReal < 0
+    maxReal = 0;
+end
+
+maxAbsImag = max(abs(imag(lambdaCrit)))/(2*pi);
+
+xlims = [minReal*1.1, maxReal*1.1];
+ylims = [-maxAbsImag*1.1, maxAbsImag*1.1];
+
 %% ---------------- Plot ----------------
 cmap = turbo(nCases);
 figure('Name','Pole evolution','NumberTitle','off');
@@ -73,13 +87,12 @@ xlabel('Real part [1/s]');
 ylabel('Imag part [Hz]');
 title(sprintf('Pole evolution (|f| < %g Hz)', fMax));
 legend('Location', 'bestoutside');
-hold off;
-
-hold on
+xlim(xlims)
+ylim(ylims)
 
 zetas = [0.20 0.10 0.05 0.01];
 
-xl = [-20, 0];
+xl = xlims;
 x = linspace(xl(1),0,1000);
 
 for z = zetas
@@ -90,8 +103,8 @@ for z = zetas
     plot(x, f ,':k','LineWidth',0.1,'HandleVisibility','off')
     plot(x,-f ,':k','LineWidth',0.1,'HandleVisibility','off')
 
-    % Posizione etichetta lungo la linea
-    xt = 0.5*xl(1);
+    % label position
+    xt = 0.15*xl(1);
     ft = abs(xt)*k;
 
     % Angolo della linea sullo schermo

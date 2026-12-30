@@ -28,9 +28,9 @@ elements = unique(netlist(:,{'Category','ID'}),'rows','stable');
 startup
 OP = PF_results(powerflow(parameters,netlist), parameters, netlist);
 
-%% building of single state spaces and connection
+%% Building of single state spaces and connection
 build_elements_from_netlist('netlist1.csv');
 SYS1 = connect_elements_from_netlist('netlist1.csv');
 
 %% Stability analysis
-stability_analysis(SYS1)
+stability_analysis(SYS1);

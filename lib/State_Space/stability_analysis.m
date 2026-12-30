@@ -1,4 +1,4 @@
-function stability_analysis(ss_system)
+function [lambda, lambda_crit] = stability_analysis(ss_system, plots, f_analysis_max)
 % STABILITY_ANALYSIS
 % Complete modal analysis with robust participation-factor computation.
 %
@@ -13,6 +13,14 @@ function stability_analysis(ss_system)
 %% ============================================================
 % 1. INPUT VALIDATION
 % =============================================================
+
+if nargin < 2 || isempty(plots)
+    plots = true;
+end
+if nargin < 3 || isempty(f_analysis_max)
+    f_analysis_max = 1e3;   % Hz
+end
+
 n_states = size(ss_system.A,1);
 
 if isempty(ss_system.StateName)
@@ -147,19 +155,39 @@ fprintf('====================================================\n');
 % =============================================================
 stable_modes = real(lambda) < 0;
 
-if any(stable_modes)
+% if any(stable_modes)
+% 
+%     zeta_search = zeta;
+%     zeta_search(~stable_modes) = inf;
+% 
+%     [zeta_min,k] = min(zeta_search);
+% 
+% else
+% 
+%     k = find(real(lambda)>=0,1);
+%     zeta_min = zeta(k);
+% 
+% end
 
-    zeta_search = zeta;
-    zeta_search(~stable_modes) = inf;
+% =============================================================
+% User-defined frequency range considered physically meaningful
+% =============================================================
 
-    [zeta_min,k] = min(zeta_search);
+stable_modes = real(lambda) < 0;
+valid_freq_modes = freq_Hz < f_analysis_max;
 
+if any(~stable_modes)
+    candidate_modes = ~stable_modes;                   % unstable modes first
+elseif any(valid_freq_modes)
+    candidate_modes = valid_freq_modes;                % stable, below the limit
 else
-
-    k = find(real(lambda)>=0,1);
-    zeta_min = zeta(k);
-
+    warning('No modes below %.1f Hz. Using all modes.', f_analysis_max);
+    candidate_modes = stable_modes;
 end
+
+zeta_search = zeta;
+zeta_search(~candidate_modes) = inf;
+[zeta_min,k] = min(zeta_search);
 
 p_k = PF(:,k);
 perc_p = PF_percent(:,k);
@@ -193,14 +221,6 @@ eigTable = table( ...
 %% ============================================================
 % 8. PLOTS
 % =============================================================
-figure('Name','Complete Modal Analysis',...
-       'NumberTitle','off');
-
-pzmap(ss_system);
-hold on;
-grid on;
-sgrid;
-
 if all(real(lambda)<0)
     stability_str = 'STABLE';
     stability_color = [0 0.6 0];
@@ -211,25 +231,36 @@ end
 
 lambda_crit = lambda(k);
 
-plot(real(lambda_crit),imag(lambda_crit), ...
-    'ro', ...
-    'MarkerSize',14, ...
-    'MarkerFaceColor',stability_color, ...
-    'LineWidth',3);
+if plots
+    figure('Name','Complete Modal Analysis',...
+        'NumberTitle','off');
 
-text(real(lambda_crit)+0.02,...
-     imag(lambda_crit),...
-     sprintf('Mode %d\n\\zeta = %.2f%%',k,zeta_min),...
-     'FontSize',11,...
-     'FontWeight','bold',...
-     'BackgroundColor','w');
+    pzmap(ss_system);
+    hold on;
+    grid on;
+    sgrid;
 
-title(sprintf('Modal Analysis (n=%d)',n_states));
 
-xlabel('Real Part [rad/s]');
-ylabel('Imag Part [rad/s]');
+    plot(real(lambda_crit),imag(lambda_crit), ...
+        'ro', ...
+        'MarkerSize',14, ...
+        'MarkerFaceColor',stability_color, ...
+        'LineWidth',3);
 
-hold off;
+    text(real(lambda_crit)+0.02,...
+        imag(lambda_crit),...
+        sprintf('Mode %d\n\\zeta = %.2f%%',k,zeta_min),...
+        'FontSize',11,...
+        'FontWeight','bold',...
+        'BackgroundColor','w');
+
+    title(sprintf('Modal Analysis (n=%d)',n_states));
+
+    xlabel('Real Part [rad/s]');
+    ylabel('Imag Part [rad/s]');
+
+    hold off;
+end
 
 %% ============================================================
 % 9. CONSOLE OUTPUT
@@ -240,6 +271,7 @@ fprintf(' COMPLETE MODAL ANALYSIS\n');
 fprintf('====================================================\n');
 
 fprintf('System order : %d states\n',n_states);
+fprintf('Critical-mode search limit : %.1f Hz\n',f_analysis_max);
 fprintf('Critical mode: %d\n',k);
 fprintf('Damping      : %.3f %%\n',zeta_min);
 fprintf('Frequency    : %.3f Hz\n',freq_Hz(k));
@@ -252,10 +284,33 @@ disp(PF_critical);
 fprintf('\n');
 fprintf('EIGENVALUE SPECTRUM\n');
 fprintf('-------------------\n');
+
+% Only oscillatory modes below analysis frequency limit
+osc_modes = abs(imag(lambda)) > 1e-6;
+valid_modes = (osc_modes & valid_freq_modes) | ~stable_modes;
+
+originalMode = (1:length(lambda))';
+
+freq_sel   = freq_Hz(valid_modes);
+lambda_sel = lambda(valid_modes);
+zeta_sel   = zeta(valid_modes);
+mode_sel   = originalMode(valid_modes);
+
+[freq_sel,idx] = sort(freq_sel,'ascend');
+
+eigTable = table( ...
+ mode_sel(idx), ...
+ freq_sel, ...
+ zeta_sel(idx), ...
+ 'VariableNames', ...
+ {'OriginalMode','Frequency_Hz','Damping_%'});
+
+
+
 disp(eigTable);
 
-stato_dominante = stateNames{idx_sorted(1)};
-perc_dominante = perc_p(idx_sorted(1));
+% stato_dominante = stateNames{idx_sorted(1)};
+% perc_dominante = perc_p(idx_sorted(1));
 
 fprintf('\n');
 fprintf('SUMMARY\n');
@@ -263,58 +318,71 @@ fprintf('-------\n');
 fprintf('%s | Critical damping %.2f %%\n', ...
     stability_str,zeta_min);
 
-fprintf('Dominant state: %s (%.1f%%)\n', ...
-    stato_dominante,perc_dominante);
+% fprintf('Dominant state: %s (%.1f%%)\n', ...
+%     stato_dominante,perc_dominante);
+
+fprintf('\nMost participating states:\n');
+
+nTop = min(4,length(idx_sorted));
+
+for ii = 1:nTop
+    fprintf(' %d) %s (%.1f%%)\n', ...
+        ii,...
+        stateNames{idx_sorted(ii)},...
+        perc_p(idx_sorted(ii)));
+end
 
 %% ============================================================
 % 10. FULL PARTICIPATION FACTOR MATRIX
 % =============================================================
-PF_table = array2table(PF_percent,...
-    'RowNames',stateNames);
+if plots
+    PF_table = array2table(PF_percent,...
+        'RowNames',stateNames);
 
-PF_table.Properties.VariableNames = ...
-    compose('Mode_%d',1:length(lambda));
+    PF_table.Properties.VariableNames = ...
+        compose('Mode_%d',1:length(lambda));
 
-figPF = uifigure( ...
-    'Name','Participation Factor Matrix', ...
-    'Position',[100 100 1600 800]);
+    figPF = uifigure( ...
+        'Name','Participation Factor Matrix', ...
+        'Position',[100 100 1600 800]);
 
-uit = uitable(figPF,...
-    'Data',PF_table,...
-    'Position',[10 10 1580 780]);
+    uit = uitable(figPF,...
+        'Data',PF_table,...
+        'Position',[10 10 1580 780]);
 
-data = PF_percent;
+    data = PF_percent;
 
-maxVal = max(data(:));
+    maxVal = max(data(:));
 
-% Stato dominante del modo critico
-[~,dom_state_idx] = max(data(:,k));
+    % Stato dominante del modo critico
+    [~,dom_state_idx] = max(data(:,k));
 
-for r = 1:size(data,1)
+    for r = 1:size(data,1)
 
-    for c = 1:size(data,2)
+        for c = 1:size(data,2)
 
-        % Grigio: 0% -> quasi bianco, max PF -> grigio scuro
-        gray = 0.95 - 0.65*(data(r,c)/maxVal);
+            % Grigio: 0% -> quasi bianco, max PF -> grigio scuro
+            gray = 0.95 - 0.65*(data(r,c)/maxVal);
 
-        if r == dom_state_idx && c == k
+            if r == dom_state_idx && c == k
 
-            % PF dominante del modo meno smorzato
-            s = uistyle( ...
-                'BackgroundColor',[gray gray gray], ...
-                'FontWeight','bold');
+                % PF dominante del modo meno smorzato
+                s = uistyle( ...
+                    'BackgroundColor',[gray gray gray], ...
+                    'FontWeight','bold');
 
-        else
+            else
 
-            s = uistyle( ...
-                'BackgroundColor',[gray gray gray]);
+                s = uistyle( ...
+                    'BackgroundColor',[gray gray gray]);
+
+            end
+
+            addStyle(uit,s,'cell',[r c]);
 
         end
 
-        addStyle(uit,s,'cell',[r c]);
-
     end
-
 end
 
 end
